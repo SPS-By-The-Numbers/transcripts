@@ -74,12 +74,14 @@ class Vast:
             "gpu_total_ram": {"gte": 10 * 1000},
             # WhisperX 3.8 uses torch 2.8, built for CUDA 12.8.
             "cuda_max_good": {"gte": 12.8},
+            # Those builds have no kernels for Pascal and older cards, such as the P40 and P100.
+            "compute_cap": {"gte": 700},
             # Diarization is the slow part and runs on the CPU.
             "cpu_cores_effective": {"gte": 10},
             "cpu_ram": {"gte": min_ram_gb * 1000},
             "reliability": {"gte": 0.97},
             "direct_port_count": {"gte": 1},
-            "inet_down": {"gte": 200},  # The image is large, and loading it is billed.
+            "inet_down": {"gte": 400},  # The image is large, and loading it is billed.
             "duration": {"gte": hours * 3600},
             "dph_total": {"lte": max_dph},
             "order": [["dph_total", "asc"]],
@@ -87,7 +89,9 @@ class Vast:
             "allocated_storage": disk_gb,
             "limit": 20,
         }
-        return self._call("POST", "/api/v0/bundles/", body=query)["offers"]
+        offers = self._call("POST", "/api/v0/bundles/", body=query)["offers"]
+        # Docker Hub, where the image is, is often unreachable from China.
+        return [o for o in offers if not (o.get("geolocation") or "").endswith("CN")]
 
     def create(self, offer_id, *, image, label, disk_gb, onstart):
         result = self._call("PUT", f"/api/v0/asks/{offer_id}/", body={
