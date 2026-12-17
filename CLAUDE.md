@@ -67,10 +67,14 @@ Ports: functions 5001, database 9000, pubsub 8085, storage 9199.
 
 ## Transcription pipeline (how the pieces talk)
 
-1. `findNewVideos` (Node function in `video_queue.ts`) scrapes YouTube via `youtube.ts` and writes new IDs into `/transcripts/private/<category>/new_vids`.
-2. The Python `start_transcribe` pubsub handler (`functions-python/main.py`) checks the queue and provisions vast.ai instances, passing `CONTAINER_ID`/`API_PASSWORD` env vars.
-3. The vast.ai container runs `tools/process_new_vids/transcribe_worker.py` (or the top-level `transcribe_worker.py`), which leases work via `PATCH /video-queue`, runs `whisperx`, `PUT`s the JSON to `/transcript`, and `DELETE`s the queue entry.
-4. Workers authenticate with auth codes stored under `/transcripts/private/_admin/vast/<user_id>/password` (see `getAuthCode`/`setAuthCode` in `functions/src/utils/firebase.ts`).
+`tools/transcribe_pipeline/` runs on a home server (see its README for install and operation):
+
+1. `sps-fetch.service` lists videos with yt-dlp, adds new ones with `POST /video-queue`, leases them with `PATCH`, and downloads the audio.
+2. `sps-transcribe.service` rents a vast.ai GPU, runs `whisperx` on it over SSH, `PUT`s the result to `/transcript`, and `DELETE`s the queue entry.
+3. Failures are reported with `PATCH` (`action: "release"` or `"fail"`). Queue states are described in `functions/src/utils/queue.ts`.
+4. Workers authenticate with auth codes stored under `/transcripts/private/_admin/vast/<user_id>/password`.
+
+The previous cloud version is being retired: `functions-python/`, `tools/process_new_vids/`, the `vast` endpoint, and the scrape that `POST /video-queue` does when sent no `video_ids`.
 
 When changing endpoint shapes, update both the Node handler and the corresponding worker code — there is no shared schema between them.
 

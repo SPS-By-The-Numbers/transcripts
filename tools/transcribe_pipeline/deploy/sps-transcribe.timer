@@ -1,0 +1,11 @@
+[Unit]
+Description=Transcribe new meetings
+
+[Timer]
+# Runs without new videos cost nothing, as no machine is rented.
+OnCalendar=*-*-* 00/6:20:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

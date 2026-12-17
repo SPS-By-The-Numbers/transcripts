@@ -1,0 +1,12 @@
+[Unit]
+Description=Update yt-dlp for the transcription pipeline
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# The only unit that can change the code that fetch runs.
+StateDirectory=sps-transcribe-ytdlp
+StateDirectoryMode=0700
+ExecStart=/var/lib/sps-transcribe-ytdlp/venv/bin/python -m pip install --quiet --no-cache-dir --disable-pip-version-check --upgrade -r /opt/sps-transcribe/requirements-fetch.txt
+TimeoutStartSec=10min

@@ -1,0 +1,13 @@
+[Unit]
+Description=Find new meeting videos and download their audio
+# If the update fails, carry on with the version we have.
+Wants=network-online.target sps-ytdlp-update.service
+After=network-online.target sps-ytdlp-update.service
+
+[Service]
+Type=oneshot
+StateDirectory=sps-transcribe
+StateDirectoryMode=0700
+LoadCredential=api_auth_code:/etc/sps-transcribe/credentials/api_auth_code
+ExecStart=/var/lib/sps-transcribe-ytdlp/venv/bin/python -m sps_transcribe fetch
+TimeoutStartSec=3h

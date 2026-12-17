@@ -1,0 +1,4 @@
+# Not pinned on purpose. YouTube breaks old versions, so sps-ytdlp-update.service
+# upgrades before every run.
+requests
+yt-dlp[default]
