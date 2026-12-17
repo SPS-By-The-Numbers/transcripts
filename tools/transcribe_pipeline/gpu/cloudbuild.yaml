@@ -1,0 +1,26 @@
+# Builds and publishes the image named in ../sps_transcribe/config.py. With the models it
+# is too big for a GitHub Actions runner.
+#
+#   gcloud builds submit --project sps-by-the-numbers --config cloudbuild.yaml .
+steps:
+- name: 'gcr.io/cloud-builders/docker'
+  entrypoint: 'bash'
+  args: ['-c', 'echo "$$PASSWORD" | docker login --username="$$USERNAME" --password-stdin']
+  secretEnv: ['USERNAME', 'PASSWORD']
+- name: 'gcr.io/cloud-builders/docker'
+  entrypoint: 'bash'
+  args: ['-c', 'docker buildx build --secret id=HF_TOKEN,env=HF_TOKEN -t "$$USERNAME/transcribe:${_TAG}" .']
+  secretEnv: ['USERNAME', 'HF_TOKEN']
+- name: 'gcr.io/cloud-builders/docker'
+  entrypoint: 'bash'
+  args: ['-c', 'docker push "$$USERNAME/transcribe:${_TAG}"']
+  secretEnv: ['USERNAME']
+timeout: 5400s
+options: {logging: CLOUD_LOGGING_ONLY, machineType: E2_HIGHCPU_8, diskSizeGb: 100}
+availableSecrets:
+  secretManager:
+  - {versionName: projects/sps-by-the-numbers/secrets/docker_password/versions/latest, env: 'PASSWORD'}
+  - {versionName: projects/sps-by-the-numbers/secrets/docker_username/versions/latest, env: 'USERNAME'}
+  - {versionName: projects/sps-by-the-numbers/secrets/huggingface/versions/latest, env: 'HF_TOKEN'}
+substitutions:
+  _TAG: whisperx-3.8.6

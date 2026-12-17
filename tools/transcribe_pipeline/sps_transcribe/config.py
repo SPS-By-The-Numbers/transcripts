@@ -20,7 +20,7 @@ MAX_VIDEOS_PER_RUN = int(os.environ.get("SPS_MAX_VIDEOS", "20"))
 # Skip downloads that would leave less than this free.
 MIN_FREE_BYTES = 3 * 1024**3
 
-IMAGE = os.environ.get("SPS_IMAGE", "ghcr.io/sps-by-the-numbers/transcribe-gpu:whisperx-3.8.6")
+IMAGE = os.environ.get("SPS_IMAGE", "awongdev/transcribe:whisperx-3.8.6")
 MODEL = "large-v3-turbo"
 MAX_DOLLARS_PER_HOUR = float(os.environ.get("SPS_MAX_DPH", "0.50"))
 

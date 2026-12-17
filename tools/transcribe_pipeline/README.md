@@ -58,4 +58,5 @@ only given to `sps-transcribe.service`, not to the one that handles downloaded f
 
     python -m unittest
 
-The GPU image in `gpu/` is built by `.github/workflows/transcribe-pipeline.yml`.
+The GPU image is built with `gpu/cloudbuild.yaml`. Give it a new tag there and in
+`sps_transcribe/config.py` when changing it.
