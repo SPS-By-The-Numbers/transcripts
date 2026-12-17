@@ -4,6 +4,7 @@ import { getCategoryPublicDb, jsonOnRequest } from "./utils/firebase";
 import { getMatchingMetdata, setMetadata, scrapeMetadata, unindexMetadata } from "./utils/metadata";
 import { makeResponseJson } from "./utils/response";
 import { sanitizeCategory } from "./utils/path";
+import { checkAuthCode } from './utils/auth';
 import { validateObj } from './utils/validation';
 
 import type { CategoryId, VideoId } from "common/params";
@@ -48,9 +49,9 @@ async function getMetadata(req, res) {
 }
 
 async function replaceMetadata(req, res) {
-  const authCodeErrors = validateObj(req.body, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
   const requestErrors = validateObj(req.body, 'uploadMetadataRequest');
@@ -59,14 +60,16 @@ async function replaceMetadata(req, res) {
     return res.status(400).send(makeResponseJson(false, requestErrors.join(', ')));
   }
 
-  setMetadata(req.body.category, req.body.metadata)
+  if (!(await setMetadata(req.body.category, req.body.metadata))) {
+    return res.status(500).send(makeResponseJson(false, "Unable to set metadata"));
+  }
   return res.status(200).send(makeResponseJson(true, "ok"));
 }
 
 async function rescrapeMetadata(req, res) {
-  const authCodeErrors = validateObj(req.body, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
   const requestErrors = validateObj(req.body, 'scrapeMetadataRequest');

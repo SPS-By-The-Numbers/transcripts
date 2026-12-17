@@ -1,7 +1,7 @@
 {
   "rules": {
     "transcripts": {
-      ".read": true,
+      ".read": false,
       "public": {
         ".read": true,
         ".write": false

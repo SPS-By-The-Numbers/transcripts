@@ -1,22 +1,18 @@
 import * as Constants from 'config/constants';
-import { getCategoryPublicDb, getCategoryPrivateDb, getPubSubClient, jsonOnRequest, getAuthCode, getUser } from "./utils/firebase";
+import { getCategoryPublicDb, getCategoryPrivateDb, getPubSubClient, jsonOnRequest, getUser } from "./utils/firebase";
 
 import { getVideosForCategory } from "./youtube.js";
 import { makeResponseJson } from "./utils/response";
-import { sanitizeCategory } from "./utils/path";
 import { validateObj } from './utils/validation';
+import { checkAuthCode } from './utils/auth';
+import { applyTransition, enqueueIfAbsent, fail, lease, release, requeue } from './utils/queue';
 
 import type { UserRecord } from "./utils/firebase";
 
 async function getVideoQueue(req, res) {
-  const authCodeErrors = validateObj(req.query, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
-  }
-
-  const auth_code = (await getAuthCode(req.query.user_id));
-  if (req.query.auth_code !== auth_code) {
-    return res.status(401).send(makeResponseJson(false, `invalid auth_code`));
+  const authError = await checkAuthCode(req.query);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
   const new_vids = {};
@@ -32,59 +28,64 @@ async function getVideoQueue(req, res) {
   return res.status(200).send(makeResponseJson(true, "New vids", new_vids));
 }
 
-async function findNewVideos(req, res) {
-  const all_new_vid_ids = new Array<string>;
-  const all_queued_videos = new Array<string>;
-  const add_ts = new Date();
+// Adds the videos that are neither transcribed nor already queued. Returns the ones added.
+async function enqueueNewVideos(category : string, videoIds : string[]) : Promise<string[]> {
+  const metadata = await getCategoryPublicDb(category, "metadata").once("value");
+  const queue = await getCategoryPrivateDb(category, "new_vids").once("value");
+  const candidates = videoIds.filter(id => !metadata.hasChild(id) && !queue.hasChild(id));
 
-  let limit = 0;
-  // Can be empty in test and initial bootstrap.
+  const now = new Date();
+  const added = await Promise.all(candidates.map(id => enqueueIfAbsent(category, id, now)));
+  return candidates.filter((_, i) => added[i]);
+}
+
+async function enqueueVideos(req, res) {
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
+  }
+
+  const requestErrors = validateObj(req.body, 'enqueueVideosRequest');
+  if (requestErrors.length) {
+    return res.status(400).send(makeResponseJson(false, requestErrors.join(', ')));
+  }
+
+  const added = await enqueueNewVideos(req.body.category, req.body.video_ids);
+  return res.status(200).send(makeResponseJson(true, "vids enqueued", added));
+}
+
+// Scrapes YouTube from here and wakes the cloud transcription jobs.
+//
+// Deprecated: only the new-video-scrape Cloud Scheduler job uses this, which is
+// why it has no auth. Delete it along with that job.
+async function findNewVideos(req, res) {
+  const added = new Array<string>;
+  let hasQueuedVideos = false;
+
   for (const category of Constants.ALL_CATEGORIES) {
     console.log(`Scraping ${category}`);
     try {
-      const metadata_ref = getCategoryPublicDb(category, "metadata");
-      const metadata_snapshot = await metadata_ref.once("value");
-      const new_video_ids = {};
-
-      for (const video_id of await getVideosForCategory(category)) {
-        if (req.body?.limit && ++limit > req.body.limit) {
-          break;
-        }
-
-        if (!metadata_snapshot.exists() || !metadata_snapshot.child(video_id).exists()) {
-          new_video_ids[video_id] = {add: add_ts, lease_expires: "", vast_instance: ""};
-        }
-      }
-
-      console.log(`${category} adding ${Object.keys(new_video_ids)}`);
-
-      all_new_vid_ids.push(...Object.keys(new_video_ids));
-      await getCategoryPrivateDb(category).child("new_vids").update(new_video_ids);
+      const category_added = await enqueueNewVideos(category, await getVideosForCategory(category));
+      console.log(`${category} adding ${category_added}`);
+      added.push(...category_added);
     } catch (e) {
       console.error(`Failed youtube scrape for ${category} ${e}`);
     }
 
-    all_queued_videos.push(...Object.keys((await getCategoryPrivateDb(category).child("new_vids").once("value")).val() ?? {}));
+    hasQueuedVideos ||= (await getCategoryPrivateDb(category, "new_vids").once("value")).exists();
   }
 
-
-  // If there are new video ids. Wake up the trasncription jobs.
-  if (all_queued_videos) {
+  if (hasQueuedVideos) {
     await getPubSubClient().topic("start_transcribe").publishMessage({data: Buffer.from("boo!")});
   }
 
-  return res.status(200).send(makeResponseJson(true, "vids enqueued", all_new_vid_ids));
+  return res.status(200).send(makeResponseJson(true, "vids enqueued", added));
 }
 
 async function removeItem(req, res) {
-  const authCodeErrors = validateObj(req.body, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
-  }
-
-  const auth_code = (await getAuthCode(req.body.user_id));
-  if (req.body.auth_code !== auth_code) {
-    return res.status(401).send(makeResponseJson(false, "invalid auth_code"));
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
   // TODO: validate video_ids.
@@ -104,14 +105,9 @@ async function removeItem(req, res) {
 }
 
 async function removeVastInstance(req, res) {
-  const authCodeErrors = validateObj(req.body, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
-  }
-
-  const auth_code = (await getAuthCode(req.body.user_id));
-  if (req.body.auth_code !== auth_code) {
-    return res.status(401).send(makeResponseJson(false, "invalid auth_code"));
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
   const vast_ref = getCategoryPrivateDb("_admin").child("vast").child(req.body.user_id);
@@ -124,20 +120,17 @@ async function removeVastInstance(req, res) {
 }
 
 async function addNewVideo(req, res) {
-  const category = sanitizeCategory(req.body.category);
-  if (!category) {
-    return res.status(400).send(makeResponseJson(false, "Expects category"));
+  const requestErrors = validateObj(req.body, 'reqCategory', 'reqVideoId');
+  if (requestErrors.length) {
+    return res.status(400).send(makeResponseJson(false, requestErrors.join(', ')));
   }
+  const category = req.body.category;
 
   let user : UserRecord;
   try {
     user = await getUser(req.body?.auth);
   } catch (error) {
     return res.status(401).send(makeResponseJson(false, "Did you forget to login?"));
-  }
-
-  if (!req.body.video_id.match(/^[0-9A-Za-z-]{11}$/)) {
-    return res.status(400).send(makeResponseJson(false, "invalid video id"));
   }
 
   const txnId = `${(new Date).toISOString().split(".")[0]}Z`;
@@ -152,60 +145,40 @@ async function addNewVideo(req, res) {
     uid: user.uid || "",
   });
 
-  getCategoryPrivateDb(category).child("new_vids").update({
-    [req.body.video_id]: {add: new Date(), lease_expires: "", vast_instance: ""},
-  });
+  await requeue(category, req.body.video_id, new Date());
   await getPubSubClient().topic("start_transcribe").publishMessage({data: Buffer.from("boo!")});
   return res.status(200).send(makeResponseJson(true, `added ${req.body.video_id}`));
 }
 
 async function updateEntry(req, res) {
-  const authCodeErrors = validateObj(req.body, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
-  const auth_code = (await getAuthCode(req.body.user_id));
-  if (req.body.auth_code !== auth_code) {
-    return res.status(401).send(makeResponseJson(false, "invalid auth_code"));
+  const requestErrors = validateObj(req.body, 'updateQueueRequest');
+  if (requestErrors.length) {
+    return res.status(400).send(makeResponseJson(false, requestErrors.join(', ')));
   }
 
-  const category = sanitizeCategory(req.body.category);
-  if (!category) {
-    return res.status(400).send(makeResponseJson(false, "Expects category"));
+  const { user_id, category, video_ids: [video_id], action, lease_minutes, error, permanent } = req.body;
+  const now = new Date();
+  let transition;
+  if (action === "release") {
+    transition = release(user_id);
+  } else if (action === "fail") {
+    transition = fail(user_id, now, error ?? "unknown error", permanent ?? false);
+  } else {
+    transition = lease(user_id, now, lease_minutes);
   }
 
-  // Give a 30 minute lease.
-  const lease_expire_ts = new Date();
-  lease_expire_ts.setTime(lease_expire_ts.getTime() + (40 * 60 * 1000));
-  const now = new Date().toISOString();
-
-  const queue_ref = getCategoryPrivateDb(category).child("new_vids");
-  const existing_vids = (await queue_ref.once("value")).val();
-  const all_sets = new Array<Promise<void>>;
-  const updated_ids = new Array<string>;
-  if (req.body.video_ids.length != 1) {
-    return res.status(400).send(makeResponseJson(false, "only supports one video_ids"));
-  }
-  for (const vid of req.body.video_ids) {
-    if (vid in existing_vids) {
-      updated_ids.push(vid);
-      if (existing_vids[vid].lease_expires > now) {
-        return res.status(403).send(
-          makeResponseJson(false, `${vid} leased until ${existing_vids[vid].lease_expires}`));
-      }
-
-      all_sets.push(queue_ref.child(vid).set(
-        {...existing_vids[vid],
-          vast_instance: req.body.user_id,
-          lease_expires: lease_expire_ts.toISOString(),
-        }));
-    }
+  const result = await applyTransition(category, video_id, transition);
+  if ("status" in result) {
+    return res.status(result.status).send(makeResponseJson(false, `${video_id} ${result.message}`));
   }
 
-  await Promise.all(all_sets);
-
-  return res.status(200).send(makeResponseJson(true, "Items updated", {updated_ids}));
+  return res.status(200).send(
+    makeResponseJson(true, "Items updated", {updated_ids: [video_id], entry: result.entry}));
 }
 
 const video_queue = jsonOnRequest(
@@ -216,7 +189,8 @@ const video_queue = jsonOnRequest(
     } else if (req.method === "PUT") {
       return addNewVideo(req, res);
     } else if (req.method === "POST") {
-      return findNewVideos(req, res);
+      // The old scheduler job sends no video_ids.
+      return req.body?.video_ids ? enqueueVideos(req, res) : findNewVideos(req, res);
     } else if (req.method === "PATCH") {
       return updateEntry(req, res);
     } else if (req.method === "DELETE") {

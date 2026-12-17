@@ -1,7 +1,8 @@
 import * as Constants from 'config/constants';
 import langs from 'langs';
 import { DiarizedTranscript } from 'common/transcript';
-import { getAuthCode, jsonOnRequest } from './utils/firebase';
+import { checkAuthCode } from './utils/auth';
+import { jsonOnRequest } from './utils/firebase';
 import { getStorageAccessor } from './utils/storage';
 import { scrapeMetadata, setMetadata } from './utils/metadata';
 import { makeResponseJson } from './utils/response';
@@ -14,14 +15,9 @@ const LANGUAGES = new Set<Iso6393Code>(["eng"]);
 
 async function uploadTrancript(req, res) {
   console.log("Verifying auth");
-  const authCodeErrors = validateObj(req.body, 'authCodeParam');
-  if (authCodeErrors.length) {
-    return res.status(401).send(makeResponseJson(false, authCodeErrors.join(', ')));
-  }
-
-  const auth_code = (await getAuthCode(req.body.user_id));
-  if (req.body.auth_code !== auth_code) {
-    return res.status(401).send(makeResponseJson(false, "invalid auth_code"));
+  const authError = await checkAuthCode(req.body);
+  if (authError) {
+    return res.status(401).send(makeResponseJson(false, authError));
   }
 
   // Check request to ensure it looks like valid JSON request.
@@ -55,8 +51,12 @@ async function uploadTrancript(req, res) {
     console.log("Saved video: ", videoId, " language: ", lang);
     const diarizedTranscript = await DiarizedTranscript.fromWhisperX(
         req.body.category, videoId, whisperXTranscript);
-    diarizedTranscript.writeSentenceTable(getStorageAccessor(), lang);
-    diarizedTranscript.writeDiarizedTranscript(getStorageAccessor());
+    // Workers delete the queue entry once this request succeeds, so it must not
+    // succeed before the transcript is stored.
+    await Promise.all([
+      diarizedTranscript.writeSentenceTable(getStorageAccessor(), lang),
+      diarizedTranscript.writeDiarizedTranscript(getStorageAccessor()),
+    ]);
   }
 
   console.log("Getting metadata");

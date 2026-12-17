@@ -14,10 +14,21 @@ import type { AppOptions } from "firebase-admin/app";
 export { getDatabase } from "firebase-admin/database";
 export { UserRecord } from "firebase-admin/auth";
 
+// Request fields that are credentials and must not end up in Cloud Logging.
+const SECRET_FIELDS = ['auth', 'auth_code'];
+
+export function redactSecrets(params : any) {
+  if (params === null || typeof params !== 'object' || Array.isArray(params)) {
+    return params;
+  }
+  return Object.fromEntries(Object.entries(params).map(
+    ([k, v]) => [k, SECRET_FIELDS.includes(k) ? '<redacted>' : v]));
+}
+
 function logReqRes(logFunc, header, req, res) {
-  logFunc(header, 'URL: ', req.originalUrl,
-          'Params: ', req.params,
-          'Body: ', req.body,
+  logFunc(header, 'Path: ', req.path,
+          'Query: ', redactSecrets(req.query),
+          'Body: ', redactSecrets(req.body),
           'Response Status: ', res.statusCode);
 }
 

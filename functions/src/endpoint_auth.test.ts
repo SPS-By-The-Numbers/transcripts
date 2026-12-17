@@ -10,6 +10,9 @@ const AUTH_CODE_ENDPOINTS = [
   [ 'DELETE', 'vast' ],
 
   [ 'PUT', 'transcript' ],
+
+  [ 'POST', 'metadata' ],
+  [ 'PUT', 'metadata' ],
 ];
 
 describe('auth_code endpoints', () => {

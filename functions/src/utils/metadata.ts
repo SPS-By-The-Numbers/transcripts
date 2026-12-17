@@ -45,12 +45,12 @@ export function splitPublishedIndexKey(key : string) : [Date, VideoId] {
 
 export async function indexMetadata(category : CategoryId, metadata : StoredMetadata) {
   console.log("Writing index for ", metadata.video_id);
-  getCategoryPublicDb(category, PUBLISHED_INDEX_PATH, makePublishedIndexKey(metadata)).set(metadata);
+  await getCategoryPublicDb(category, PUBLISHED_INDEX_PATH, makePublishedIndexKey(metadata)).set(metadata);
 }
 
 export async function unindexMetadata(category : CategoryId, metadata : StoredMetadata) {
   console.log("Writing index for ", metadata.video_id);
-  getCategoryPublicDb(category, PUBLISHED_INDEX_PATH, makePublishedIndexKey(metadata)).remove();
+  await getCategoryPublicDb(category, PUBLISHED_INDEX_PATH, makePublishedIndexKey(metadata)).remove();
 }
 
 function getPublishDate(videoInfo) {

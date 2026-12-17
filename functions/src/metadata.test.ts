@@ -1,6 +1,8 @@
 import * as TestingUtils from './utils/testing';
 
 describe('metadata', () => {
+  beforeAll(TestingUtils.beforeAll);
+
   it('GET retrieves metadata', async () => {
     const response = await TestingUtils.fetchEndpoint(
         'metadata',

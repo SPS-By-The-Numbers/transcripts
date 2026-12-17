@@ -1,5 +1,6 @@
 import * as Constants from 'config/constants';
 import Ajv from "ajv";
+import { MAX_LEASE_MINUTES } from './queue';
 
 const ajv = new Ajv();
 
@@ -119,6 +120,30 @@ export const Schemas = {
     properties: {
       category: { "$ref": "category" },
       video_id: { "$ref": "videoId" },
+    },
+  },
+
+  enqueueVideosRequest : {
+    type: "object",
+    required: [ "category", "video_ids" ],
+
+    properties: {
+      category: { "$ref": "category" },
+      video_ids: { type: "array", maxItems: 10000, items: { "$ref": "videoId" } },
+    },
+  },
+
+  updateQueueRequest : {
+    type: "object",
+    required: [ "category", "video_ids" ],
+
+    properties: {
+      category: { "$ref": "category" },
+      video_ids: { type: "array", minItems: 1, maxItems: 1, items: { "$ref": "videoId" } },
+      action: { enum: ["lease", "release", "fail"] },
+      lease_minutes: { type: "integer", minimum: 1, maximum: MAX_LEASE_MINUTES },
+      error: { type: "string" },
+      permanent: { type: "boolean" },
     },
   },
 
