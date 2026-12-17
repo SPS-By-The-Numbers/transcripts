@@ -23,7 +23,10 @@ class Unavailable(DownloadFailed):
 
 
 class NotReady(Exception):
-    """Live, upcoming, or still being processed by YouTube."""
+    """Live, upcoming, private, or still being processed by YouTube.
+
+    Private counts because channels upload videos as private and publish them later.
+    """
 
 
 class Blocked(Exception):
@@ -36,9 +39,9 @@ _ERROR_PATTERNS = [
     (Blocked, ["not a bot", "http error 429", "too many requests", "rate-limited",
                "try again later"]),
     (NotReady, ["live event will begin", "premieres in", "is upcoming",
-                "live stream recording is not available", "processing this video"]),
-    (Unavailable, ["video unavailable", "video is unavailable", "private video",
-                   "video is private", "has been removed", "been terminated",
+                "live stream recording is not available", "processing this video",
+                "private video", "video is private"]),
+    (Unavailable, ["video unavailable", "video is unavailable", "has been removed", "been terminated",
                    "confirm your age", "members-only", "not available in your country"]),
 ]
 

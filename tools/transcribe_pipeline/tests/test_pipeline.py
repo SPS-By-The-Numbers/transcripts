@@ -274,7 +274,7 @@ class HelpersTest(unittest.TestCase):
                 ("Sign in to confirm you\u2019re not a bot", youtube.Blocked),
                 ("Video unavailable. This content isn't available, try again later", youtube.Blocked),
                 ("[youtube] ZljNuSXi7sI: This video is unavailable", youtube.Unavailable),
-                ("Private video. Sign in if you've been granted access", youtube.Unavailable),
+                ("Private video. Sign in if you've been granted access", youtube.NotReady),
                 ("This live event will begin in 3 hours", youtube.NotReady),
                 ("unable to download video data: HTTP Error 403: Forbidden", youtube.DownloadFailed)]:
             self.assertIs(type(youtube.classify(message)), expected, message)

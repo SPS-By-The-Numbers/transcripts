@@ -15,9 +15,9 @@ continues where it stopped.
 
 | Problem | What happens |
 | --- | --- |
-| Video removed or private | Parked at once |
+| Video removed | Parked at once |
 | Download or WhisperX fails | Retried after 1, 4, 16 and 24 hours, then parked |
-| Live or upcoming | Left alone until it ends |
+| Live, upcoming or private | Checked again every run |
 | YouTube blocks us | The run stops, and no video is blamed |
 | GPU machine dies | The current video counts a failure, the others do not |
 | This server dies mid-run | The GPU machine destroys itself when its time is up |
