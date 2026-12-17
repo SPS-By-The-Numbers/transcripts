@@ -21,6 +21,21 @@ RUN <<EOF
   /workspace/venv/whisperx/bin/pip install --no-cache-dir whisperx==${WHISPERX_VERSION}
 EOF
 
+# pyannote keeps speaker numbers in an int8, so a meeting with more than 127 voices, such
+# as a long public hearing, fails after all the work is done. Still so in 4.2.0.
+RUN <<EOF
+  set -e
+  file=$(echo /workspace/venv/whisperx/lib/python3*/site-packages/pyannote/audio/pipelines/clustering.py)
+  grep -q 'dtype=np.int8)' "$file"
+  sed -i 's/dtype=np.int8)/dtype=np.int16)/' "$file"
+  /workspace/venv/whisperx/bin/python - <<PY
+import numpy as np
+from pyannote.audio.pipelines.clustering import BaseClustering
+scores = np.eye(300)[:, None, :]
+assert (BaseClustering.constrained_argmax(None, scores)[:, 0] == np.arange(300)).all()
+PY
+EOF
+
 # Put the models in the image. The second run is what happens in production, offline
 # and without a token, so a model missing from the image fails the build instead.
 COPY prime_model.mp4 /tmp/

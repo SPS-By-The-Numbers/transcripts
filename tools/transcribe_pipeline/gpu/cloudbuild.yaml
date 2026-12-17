@@ -23,4 +23,4 @@ availableSecrets:
   - {versionName: projects/sps-by-the-numbers/secrets/docker_username/versions/latest, env: 'USERNAME'}
   - {versionName: projects/sps-by-the-numbers/secrets/huggingface/versions/latest, env: 'HF_TOKEN'}
 substitutions:
-  _TAG: whisperx-3.8.6
+  _TAG: whisperx-3.8.6-1
