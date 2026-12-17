@@ -48,7 +48,7 @@ install -d -m 700 -o $NAME -g $NAME $YTDLP
 
 # systemd reads these as root and hands each service only the ones it lists.
 install -d -m 700 $CONF/credentials
-for name in api_auth_code vast_api_key hf_token healthcheck_url; do
+for name in api_auth_code vast_api_key hf_token; do
   [[ -e $CONF/credentials/$name ]] || install -m 600 /dev/null $CONF/credentials/$name
 done
 [[ -e $CONF/env ]] || install -m 644 /dev/null $CONF/env

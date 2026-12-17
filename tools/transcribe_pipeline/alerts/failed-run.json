@@ -1,0 +1,23 @@
+{
+  "displayName": "Transcription pipeline: run had problems",
+  "documentation": {
+    "content": "A run on the home server reported problems: ${log.extracted_label.problems}\n\nDetails: `journalctl -u sps-fetch -u sps-transcribe --since today` on the server. See tools/transcribe_pipeline/README.md.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "A run reported problems",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"pipeline-report\" AND jsonPayload.pipeline_report.ok=false",
+        "labelExtractors": {
+          "problems": "EXTRACT(jsonPayload.pipeline_report.problems)"
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": { "period": "3600s" },
+    "autoClose": "86400s"
+  }
+}

@@ -1,6 +1,5 @@
 // Utilities for talking to firebase services.
 
-import { PubSub } from "@google-cloud/pubsub";
 import { initializeApp } from "firebase-admin/app";
 import { getDatabase } from "firebase-admin/database";
 import { getAuth } from "firebase-admin/auth";
@@ -61,11 +60,6 @@ export function getCategoryPublicDb(...parts : string[]) {
 
 export function getCategoryPrivateDb(...parts : string[]) {
   return getDatabase().ref(makePrivatePath(...parts));
-}
-
-const pubSubClient = new PubSub();
-export function getPubSubClient() {
-  return pubSubClient;
 }
 
 // Global intialization for process.

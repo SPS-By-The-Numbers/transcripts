@@ -7,7 +7,9 @@ const AUTH_CODE_ENDPOINTS = [
   [ 'DELETE', 'video_queue' ],
   [ 'GET', 'video_queue' ],
 
-  [ 'DELETE', 'vast' ],
+  [ 'POST', 'video_queue' ],
+
+  [ 'POST', 'pipeline_report' ],
 
   [ 'PUT', 'transcript' ],
 

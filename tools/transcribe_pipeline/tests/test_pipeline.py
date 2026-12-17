@@ -47,6 +47,11 @@ class FakeApi:
             raise api.ApiError("500")
         self.published.append(video)
 
+    def report(self, problems):
+        if self.fail_publish:
+            raise api.ApiError("500")
+        self.log.append(("report", list(problems)))
+
     def dequeue(self, category, video):
         del self.entries[category][video]
 
@@ -186,6 +191,20 @@ class TranscribeTest(PipelineTest):
         self.transcribe(run, {}, rent)
         self.assertEqual(run.api.published, ["a"])
         rent.assert_not_called()
+
+
+class ReportTest(PipelineTest):
+    def test_reports_problems_and_survives_a_dead_server(self):
+        run = self.run_with()
+        run.problem("blocked by YouTube: 429")
+        main.report(run)
+        self.assertEqual(run.api.log, [("report", ["blocked by YouTube: 429"])])
+        run.api.fail_publish = True
+        main.report(run)
+
+    def test_image_tag_matches_the_build(self):
+        build = (pathlib.Path(__file__).parents[1] / "gpu" / "cloudbuild.yaml").read_text()
+        self.assertIn(f"_TAG: {main.config.IMAGE.split(':')[1]}\n", build)
 
 
 class RentTest(unittest.TestCase):

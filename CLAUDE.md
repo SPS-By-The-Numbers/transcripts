@@ -4,12 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-This is a monorepo containing four interlocking subprojects that share data conventions defined in `common/` and `config/constants.ts`:
+This is a monorepo containing three interlocking subprojects that share data conventions defined in `common/` and `config/constants.ts`:
 
 - **Next.js frontend** (root: `app/`, `components/`, `common/`, `utilities/client/`, `config/`, `styles/`) — statically rendered transcript site deployed to Firebase Hosting.
-- **Node Firebase Functions** (`functions/`) — TypeScript HTTP endpoints (`metadata`, `sentences`, `speakerinfo`, `transcript`, `video_queue`, `vast`) backing the frontend and the transcription workers.
-- **Python Firebase Functions** (`functions-python/`) — pubsub-triggered orchestration that spins up vast.ai GPU instances to run transcription.
-- **Standalone tools** (`tools/`, top-level `transcribe_worker.py`) — workers that download YouTube audio, run WhisperX, and POST results back to the Node functions; `tools/search/` runs/indexes a MeiliSearch instance.
+- **Node Firebase Functions** (`functions/`) — TypeScript HTTP endpoints (`metadata`, `sentences`, `speakerinfo`, `transcript`, `video_queue`, `pipeline_report`) backing the frontend and the transcription pipeline.
+- **Standalone tools** (`tools/`) — `tools/transcribe_pipeline/` finds, transcribes and publishes new meetings from a home server; `tools/search/` runs/indexes a MeiliSearch instance.
 
 `common/` is imported by both the frontend and `functions/`; it must run in browser and Node contexts and stay dependency-light. `config/constants.ts` is the single source of truth for categories (`CATEGORY_CHANNEL_MAP`), endpoint URLs, storage paths, and the production/emulator switch (`isProduction`).
 
@@ -25,7 +24,7 @@ All data is namespaced under `APP_SCOPE = "transcripts"` in both the Realtime Da
 npm run dev          # next dev (run alongside firebase emulators for local backend)
 npm run build        # next build
 npm run lint         # eslint .
-npm test             # jest — excludes functions/, functions-python/, tools/
+npm test             # jest — excludes functions/, tools/
 npx tsc --watch      # typecheck-in-watch — useful while running `next dev`
 ```
 
@@ -46,16 +45,6 @@ The build is two-stage on purpose: `tsc` produces typed output and `esbuild` bun
 
 Tests must run under the Firebase emulators (`firebase emulators:exec`) with `SPSBTN_FIREBASE_TESTING=1` so `src/index.ts` selects `initializeFirebaseTesting` over `initializeFirebase`. To run a single test: `cd functions && npm run build && cross-env SPSBTN_FIREBASE_TESTING=1 firebase emulators:exec --only functions,storage,database 'npx jest path/to/file.test.ts'`.
 
-### Python Firebase Functions
-
-```bash
-cd functions-python
-python3 -m venv venv && . venv/bin/activate
-python3 -m pip install -r requirements.txt
-```
-
-The CI workflow currently does NOT deploy these (commented out in `.github/workflows/build-all.yml` due to firebase-tools venv lookup issues); deploy by hand if changing them.
-
 ### Full local emulator stack
 
 ```bash
@@ -63,7 +52,7 @@ cd functions && npm install && npm run build && cd ..
 firebase emulators:start
 ```
 
-Ports: functions 5001, database 9000, pubsub 8085, storage 9199.
+Ports: functions 5001, database 9000, storage 9199.
 
 ## Transcription pipeline (how the pieces talk)
 
@@ -74,10 +63,13 @@ Ports: functions 5001, database 9000, pubsub 8085, storage 9199.
 3. Failures are reported with `PATCH` (`action: "release"` or `"fail"`). Queue states are described in `functions/src/utils/queue.ts`.
 4. Workers authenticate with auth codes stored under `/transcripts/private/_admin/vast/<user_id>/password`.
 
-The previous cloud version is being retired: `functions-python/`, `tools/process_new_vids/`, the `vast` endpoint, and the scrape that `POST /video-queue` does when sent no `video_ids`.
+5. Every run ends with `POST /pipeline-report`. Cloud Monitoring alerts (`tools/transcribe_pipeline/alerts/`) email when a run reports problems or when no report arrives for 18 hours.
 
 When changing endpoint shapes, update both the Node handler and the corresponding worker code — there is no shared schema between them.
 
 ## Deployment
 
-GitHub Actions (`.github/workflows/deploy.yml`) deploys hosting on merge to `main` or `production`; merging to `production` is what triggers the (currently disabled) functions deploy path. Manual deploy: `npx firebase deploy` (hosting) or `npm --prefix functions run deploy` (Node functions).
+- **Sites**: Firebase App Hosting builds them from GitHub by itself: staging from `main`, production from `production`.
+- **Node functions**: `.github/workflows/deploy.yml` tests and deploys them on every push to `main`. There is one set of functions, which both sites and the pipeline use. A new endpoint needs one manual deploy first (`npm --prefix functions run deploy`), because the CI account may update functions but not make one public.
+- **GPU image**: the Cloud Build trigger `transcribe-gpu-image` builds `tools/transcribe_pipeline/gpu/` when a push to `main` changes it.
+- **Home server**: by hand, see `tools/transcribe_pipeline/README.md`.

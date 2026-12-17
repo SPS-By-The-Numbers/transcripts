@@ -72,6 +72,9 @@ class Api:
         self._call("PUT", "transcript", timeout=300, category=category, video_id=video_id,
                    transcripts={transcript["language"]: transcript}, metadata=metadata)
 
+    def report(self, problems):
+        self._call("POST", "pipeline-report", problems=[p[:1000] for p in problems[:100]])
+
     def dequeue(self, category, video_id):
         self._call("DELETE", "video-queue", category=category, video_ids=[video_id])
 

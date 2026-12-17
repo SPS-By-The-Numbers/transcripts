@@ -88,7 +88,6 @@ const ENDPOINT_NAMES = [
   'metadata',
   'sentences',
   'speakerinfo',
-  'vast',
   'video_queue',
   'transcript',
 ];

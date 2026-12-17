@@ -15,8 +15,6 @@ import shutil
 import signal
 import sys
 
-import requests
-
 from . import config, gpu, store
 from .api import Api, ApiError, LeaseRefused, is_available
 from .vast import Vast, VastError
@@ -220,15 +218,12 @@ def fetch_problems(root):
     return last["problems"]
 
 
-def report(problems, url):
-    """Pings a dead man's switch, which alerts if pings report failure or stop coming."""
-    if not url:
-        return
+def report(run):
+    """Tells the server how the run went. Alerts fire on problems, and when reports stop coming."""
     try:
-        # No details are sent. They are in the journal.
-        requests.get(url + ("/fail" if problems else ""), timeout=20)
-    except requests.RequestException as e:
-        logger.warning("health check ping failed: %s", type(e).__name__)
+        run.api.report(run.problems)
+    except ApiError as e:
+        logger.warning("could not report the run: %s", e)
 
 
 def main():
@@ -255,7 +250,6 @@ def main():
         print_status(run)
         return 0
 
-    health_url = None
     try:
         if command == "fetch":
             try:
@@ -263,7 +257,6 @@ def main():
             finally:
                 record_fetch(run)
         else:
-            health_url = config.secret("healthcheck_url", required=False)
             run.problems += fetch_problems(run.root)
             store.prune_logs(run.root)
             transcribe(run, Vast(config.secret("vast_api_key")),
@@ -272,7 +265,7 @@ def main():
         logger.exception("run failed")
         run.problems.append(type(e).__name__)
     if command == "transcribe":
-        report(run.problems, health_url)
+        report(run)
     return 1 if run.problems else 0
 
 

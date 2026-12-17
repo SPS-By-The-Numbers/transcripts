@@ -11,7 +11,6 @@ StateDirectoryMode=0700
 LoadCredential=api_auth_code:/etc/sps-transcribe/credentials/api_auth_code
 LoadCredential=vast_api_key:/etc/sps-transcribe/credentials/vast_api_key
 LoadCredential=hf_token:/etc/sps-transcribe/credentials/hf_token
-LoadCredential=healthcheck_url:/etc/sps-transcribe/credentials/healthcheck_url
 # Not the venv that the update service can write to.
 ExecStart=/opt/sps-transcribe/venv/bin/python -m sps_transcribe transcribe
 TimeoutStartSec=11h

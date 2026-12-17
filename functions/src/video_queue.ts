@@ -1,7 +1,6 @@
 import * as Constants from 'config/constants';
-import { getCategoryPublicDb, getCategoryPrivateDb, getPubSubClient, jsonOnRequest, getUser } from "./utils/firebase";
+import { getCategoryPublicDb, getCategoryPrivateDb, jsonOnRequest, getUser } from "./utils/firebase";
 
-import { getVideosForCategory } from "./youtube.js";
 import { makeResponseJson } from "./utils/response";
 import { validateObj } from './utils/validation';
 import { checkAuthCode } from './utils/auth';
@@ -54,34 +53,6 @@ async function enqueueVideos(req, res) {
   return res.status(200).send(makeResponseJson(true, "vids enqueued", added));
 }
 
-// Scrapes YouTube from here and wakes the cloud transcription jobs.
-//
-// Deprecated: only the new-video-scrape Cloud Scheduler job uses this, which is
-// why it has no auth. Delete it along with that job.
-async function findNewVideos(req, res) {
-  const added = new Array<string>;
-  let hasQueuedVideos = false;
-
-  for (const category of Constants.ALL_CATEGORIES) {
-    console.log(`Scraping ${category}`);
-    try {
-      const category_added = await enqueueNewVideos(category, await getVideosForCategory(category));
-      console.log(`${category} adding ${category_added}`);
-      added.push(...category_added);
-    } catch (e) {
-      console.error(`Failed youtube scrape for ${category} ${e}`);
-    }
-
-    hasQueuedVideos ||= (await getCategoryPrivateDb(category, "new_vids").once("value")).exists();
-  }
-
-  if (hasQueuedVideos) {
-    await getPubSubClient().topic("start_transcribe").publishMessage({data: Buffer.from("boo!")});
-  }
-
-  return res.status(200).send(makeResponseJson(true, "vids enqueued", added));
-}
-
 async function removeItem(req, res) {
   const authError = await checkAuthCode(req.body);
   if (authError) {
@@ -102,21 +73,6 @@ async function removeItem(req, res) {
   await Promise.all(removes);
 
   return res.status(200).send(makeResponseJson(true, "Items removed"));
-}
-
-async function removeVastInstance(req, res) {
-  const authError = await checkAuthCode(req.body);
-  if (authError) {
-    return res.status(401).send(makeResponseJson(false, authError));
-  }
-
-  const vast_ref = getCategoryPrivateDb("_admin").child("vast").child(req.body.user_id);
-  await vast_ref.remove();
-
-  await getPubSubClient().topic("stop_transcribe_instance").publishMessage(
-    {data: JSON.stringify({instance_ids: [req.body.user_id], remove_stale: true})});
-
-  return res.status(200).send(makeResponseJson(true, "Instance removed"));
 }
 
 async function addNewVideo(req, res) {
@@ -146,7 +102,6 @@ async function addNewVideo(req, res) {
   });
 
   await requeue(category, req.body.video_id, new Date());
-  await getPubSubClient().topic("start_transcribe").publishMessage({data: Buffer.from("boo!")});
   return res.status(200).send(makeResponseJson(true, `added ${req.body.video_id}`));
 }
 
@@ -189,8 +144,7 @@ const video_queue = jsonOnRequest(
     } else if (req.method === "PUT") {
       return addNewVideo(req, res);
     } else if (req.method === "POST") {
-      // The old scheduler job sends no video_ids.
-      return req.body?.video_ids ? enqueueVideos(req, res) : findNewVideos(req, res);
+      return enqueueVideos(req, res);
     } else if (req.method === "PATCH") {
       return updateEntry(req, res);
     } else if (req.method === "DELETE") {
@@ -201,16 +155,4 @@ const video_queue = jsonOnRequest(
   }
 );
 
-const vast = jsonOnRequest(
-  {cors: true, region: [Constants.GCP_REGION]},
-  async (req, res) => {
-    if (req.method === "DELETE") {
-      return removeVastInstance(req, res);
-    }
-
-    return res.status(405).send(makeResponseJson(false, "Method Not Allowed"));
-  }
-);
-
-
-export {video_queue, vast};
+export {video_queue};

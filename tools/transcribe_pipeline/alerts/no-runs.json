@@ -1,0 +1,20 @@
+{
+  "displayName": "Transcription pipeline: no runs reported",
+  "documentation": {
+    "content": "The home server has not reported a finished run for 18 hours. It should report every 6. Check that it is up and online, then `systemctl list-timers sps-transcribe.timer` and `journalctl -u sps-fetch -u sps-transcribe` on it. See tools/transcribe_pipeline/README.md.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "No reports for 18 hours",
+      "conditionAbsent": {
+        "filter": "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/pipeline_reports\"",
+        "duration": "64800s",
+        "aggregations": [
+          { "alignmentPeriod": "3600s", "perSeriesAligner": "ALIGN_SUM", "crossSeriesReducer": "REDUCE_SUM" }
+        ]
+      }
+    }
+  ]
+}

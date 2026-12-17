@@ -38,7 +38,6 @@ Secrets are files in `/etc/sps-transcribe/credentials`:
 | `api_auth_code` | Matches `transcripts/private/_admin/vast/orangepi/password` in the database |
 | `vast_api_key` | |
 | `hf_token` | Optional. The models are in the image. |
-| `healthcheck_url` | Optional. A healthchecks.io style URL, pinged after every run. |
 
 `/etc/sps-transcribe/env` can set `SPS_ONLY` (video IDs separated by commas),
 `SPS_MAX_VIDEOS`, `SPS_MAX_DPH` (dollars per hour) and `SPS_IMAGE`.
@@ -46,6 +45,13 @@ Secrets are files in `/etc/sps-transcribe/credentials`:
 The services run as `sps-transcribe`, which has no login or sudo, and
 `deploy/sps-.service.d/sandbox.conf` keeps them off the home network. The vast.ai key is
 only given to `sps-transcribe.service`, not to the one that handles downloaded files.
+
+## Alerts
+
+Every run ends by reporting its problems to the `pipeline_report` function. Two Cloud
+Monitoring alerts, created by `alerts/install.sh`, send email: one when a run reports
+problems, and one when no run has reported for 18 hours, which covers this server
+being off, offline or stuck.
 
 ## Look at it
 
@@ -58,5 +64,8 @@ only given to `sps-transcribe.service`, not to the one that handles downloaded f
 
     python -m unittest
 
-The GPU image is built with `gpu/cloudbuild.yaml`. Give it a new tag there and in
-`sps_transcribe/config.py` when changing it.
+## GPU image
+
+Pushing a change to `gpu/` on main builds the image in Cloud Build. Give it a new tag
+in `gpu/cloudbuild.yaml` and `sps_transcribe/config.py` when changing it, wait for the
+build, then update the server.

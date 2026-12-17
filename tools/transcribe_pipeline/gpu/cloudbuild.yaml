@@ -1,7 +1,12 @@
 # Builds and publishes the image named in ../sps_transcribe/config.py. With the models it
 # is too big for a GitHub Actions runner.
 #
-#   gcloud builds submit --project sps-by-the-numbers --config cloudbuild.yaml .
+# The Cloud Build trigger `transcribe-gpu-image` runs this when a push to main changes
+# this directory. Tags are never overwritten, because the home server may be using
+# them: give a changed image a new tag here and in config.py. To build by hand:
+#
+#   gcloud builds submit --project sps-by-the-numbers --config cloudbuild.yaml \
+#     --substitutions _DIR=. .
 steps:
 - name: 'gcr.io/cloud-builders/docker'
   entrypoint: 'bash'
@@ -9,6 +14,17 @@ steps:
   secretEnv: ['USERNAME', 'PASSWORD']
 - name: 'gcr.io/cloud-builders/docker'
   entrypoint: 'bash'
+  args:
+  - '-c'
+  - |
+    if docker manifest inspect "$$USERNAME/transcribe:${_TAG}" > /dev/null 2>&1; then
+      echo "Tag ${_TAG} is already published. Give the image a new tag." >&2
+      exit 1
+    fi
+  secretEnv: ['USERNAME']
+- name: 'gcr.io/cloud-builders/docker'
+  entrypoint: 'bash'
+  dir: '${_DIR}'
   args: ['-c', 'docker buildx build --secret id=HF_TOKEN,env=HF_TOKEN -t "$$USERNAME/transcribe:${_TAG}" .']
   secretEnv: ['USERNAME', 'HF_TOKEN']
 - name: 'gcr.io/cloud-builders/docker'
@@ -24,3 +40,4 @@ availableSecrets:
   - {versionName: projects/sps-by-the-numbers/secrets/huggingface/versions/latest, env: 'HF_TOKEN'}
 substitutions:
   _TAG: whisperx-3.8.6-1
+  _DIR: tools/transcribe_pipeline/gpu

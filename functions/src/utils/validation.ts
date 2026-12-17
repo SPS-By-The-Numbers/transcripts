@@ -123,6 +123,15 @@ export const Schemas = {
     },
   },
 
+  pipelineReportRequest : {
+    type: "object",
+    required: [ "problems" ],
+
+    properties: {
+      problems: { type: "array", maxItems: 100, items: { type: "string", maxLength: 1000 } },
+    },
+  },
+
   enqueueVideosRequest : {
     type: "object",
     required: [ "category", "video_ids" ],

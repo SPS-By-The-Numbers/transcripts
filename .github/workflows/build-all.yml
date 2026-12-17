@@ -43,20 +43,6 @@ jobs:
 
 
       #####
-      ## Python setup.
-      ##
-      - uses: actions/setup-python@v5
-        with:
-          cache: 'pip'
-
-      - name: Setup functions-python/venv
-        working-directory: functions-python
-        run: |
-          python3 -m venv venv
-          . venv/bin/activate
-          python3 -m pip install -r requirements.txt
-
-      #####
       ## Firebase setup
       ##
       - name: Cache firebase emulators
@@ -73,23 +59,23 @@ jobs:
       #- run: npm test
 
       #####
-      ## Bulid test the functions
+      ## Build and test the functions
       ##
       - run: npm --prefix functions ci
-      #- run: npm --prefix functions run build
-      #- run: npm --prefix functions test
+      - run: npm --prefix functions test
 
-      # Disabled for now.  Something is weird with python venv lookups in firebase tools.
-      #- name: Deploy Functions
-      #  if: ${{ inputs.deploy-functions != '' }}
-      #  env:
-      #    FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-      #    NODE_ENV: 'production'
-      #  run: |
-      #    pushd functions-python
-      #    . venv/bin/activate
-      #    python3 -m pip install -r requirements.txt
-      #    popd
-      #    rm -rf functions/lib
-      #    npm --prefix functions run build
-      #    npm --prefix functions run deploy -- --token $FIREBASE_TOKEN -P "${{ inputs.deploy-functions }}"
+      # Functions have one environment, which both the staging and production sites
+      # use, so they are deployed from main. Signs in as the GitHub Actions service
+      # account through workload identity, so there is no stored credential.
+      - uses: google-github-actions/auth@v2
+        if: ${{ inputs.deploy-functions != '' }}
+        with:
+          project_id: ${{ inputs.deploy-functions }}
+          workload_identity_provider: projects/319988578351/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: github-action-716919134@sps-by-the-numbers.iam.gserviceaccount.com
+
+      - name: Deploy Functions
+        if: ${{ inputs.deploy-functions != '' }}
+        env:
+          NODE_ENV: 'production'
+        run: npx firebase deploy --only functions --non-interactive -P "${{ inputs.deploy-functions }}"

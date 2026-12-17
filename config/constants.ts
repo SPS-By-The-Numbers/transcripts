@@ -87,9 +87,9 @@ export const MEILI_ENDPOINT = isProduction ? makeEndpointUri('meilisearch-stagin
 // Generate URLs for use in fetch() calls based on envrionment type.
 const ENDPOINT_NAMES = [
   'metadata',
+  'pipeline_report',
   'sentences',
   'speakerinfo',
-  'vast',
   'video_queue',
   'transcript',
 ];
